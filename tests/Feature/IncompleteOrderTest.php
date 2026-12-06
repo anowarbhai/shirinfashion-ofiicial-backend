@@ -15,6 +15,18 @@ class IncompleteOrderTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_delivery_area_does_not_add_a_default_city_to_customer_address(): void
+    {
+        $product = $this->createProduct();
+        $payload = $this->orderPayload($product, address: 'Bogura, Shibganj');
+        $this->postJson('/api/orders/incomplete', $payload)->assertOk();
+        $this->assertSame('', Order::query()->firstOrFail()->shipping_address['city']);
+        $this->postJson('/api/orders', $payload)->assertCreated();
+        $order = Order::query()->where('status', 'processing')->firstOrFail();
+        $this->assertSame('Bogura, Shibganj', $order->shipping_address['address']);
+        $this->assertSame('', $order->shipping_address['city']);
+    }
+
     public function test_published_landing_package_can_offer_free_delivery(): void
     {
         $product = $this->createProduct();

@@ -312,8 +312,7 @@ class OrderController extends Controller
                 'grand_total' => $grandTotal,
                 'shipping_address' => [
                     'address' => $payload['shipping_address']['address'],
-                    'city' => $payload['shipping_address']['city']
-                        ?? ($payload['shipping_method'] === 'inside-dhaka' ? 'Dhaka' : 'Outside Dhaka'),
+                    'city' => $payload['shipping_address']['city'] ?? '',
                     'country' => $payload['shipping_address']['country'] ?? 'Bangladesh',
                 ],
                 'fraud_check' => $this->resolveFraudCheck($payload['phone']),

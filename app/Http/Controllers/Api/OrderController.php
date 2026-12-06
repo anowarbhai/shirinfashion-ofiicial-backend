@@ -1038,8 +1038,8 @@ class OrderController extends Controller
         $discountTotal = $coupon ? $this->calculateCouponDiscount($coupon, $subtotal) : 0;
         $shippingAddress = [
             'address' => $payload['shipping_address']['address'],
-            'city' => $payload['shipping_address']['city']
-                ?? ($payload['shipping_method'] === 'inside-dhaka' ? 'Dhaka' : 'Outside Dhaka'),
+            // Delivery area determines the fee, not the customer's city.
+            'city' => $payload['shipping_address']['city'] ?? '',
             'country' => $payload['shipping_address']['country'] ?? 'Bangladesh',
         ];
         $shippingTotal = $this->landingPackageHasFreeDelivery($payload) ? 0.0 : $this->resolveShippingTotal(
