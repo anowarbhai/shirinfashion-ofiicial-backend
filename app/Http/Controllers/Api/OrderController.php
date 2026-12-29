@@ -533,6 +533,15 @@ class OrderController extends Controller
         $this->dispatchPostResponseFraudCheck($freshOrder);
     }
 
+    private function deductClothingStock(Product $product, int $variantId, int $quantity): void
+    {
+        $changed = $product->activeVariations()->whereKey($variantId)
+            ->where('inventory', '>=', $quantity)->decrement('inventory', $quantity);
+        if ($changed !== 1) {
+            throw ValidationException::withMessages(['items' => ['Selected clothing option is unavailable.']]);
+        }
+    }
+
     protected function decrementInventoryForPlacedOrder(Order $order): void
     {
         foreach ($order->items as $item) {
@@ -545,6 +554,9 @@ class OrderController extends Controller
                 ->lockForUpdate()
                 ->first();
 
+            if ($product?->product_type === 'clothing' && $item->variant_id && ! $item->is_free_gift) {
+                $this->deductClothingStock($product, (int) $item->variant_id, (int) $item->quantity);
+            }
             if (! $product || ! $product->manage_stock) {
                 continue;
             }
@@ -893,7 +905,7 @@ class OrderController extends Controller
             'shipping_address.city' => ['nullable', 'string', 'max:120'],
             'shipping_address.country' => ['nullable', 'string', 'max:120'],
             'items' => ['required', 'array', 'min:1', 'max:50'],
-            'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
+            'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100'],
             'items.*.volume_discount_id' => ['nullable', 'integer', 'exists:product_volume_discounts,id'],
             'items.*.variant_id' => ['nullable'],
@@ -944,7 +956,8 @@ class OrderController extends Controller
         $subtotal = 0;
         $orderItems = [];
 
-        foreach ($payload['items'] as $item) {
+        $seenLines = [];
+        foreach ($payload['items'] as $index => $item) {
             $product = $products->get($item['product_id']);
 
             if (! $product) {
@@ -996,6 +1009,24 @@ class OrderController extends Controller
             $customPrice = isset($item['variant_price']) || isset($item['variantPrice']) || isset($item['price'])
                 ? (float) ($item['variant_price'] ?? $item['variantPrice'] ?? $item['price'])
                 : null;
+
+            if ($product->product_type === 'clothing' && ($variantId || $product->variations()->exists())) {
+                $variant = is_numeric($variantId) ? $product->activeVariations()->find((int) $variantId) : null;
+                if (! $variant || ($enforceInventory && $variant->inventory < $item['quantity'])) {
+                    throw ValidationException::withMessages(['items' => ['Choose an available clothing option.']]);
+                }
+                $variantId = $variant->id;
+                $variantTitle = $variant->title;
+                $variantImage = $variant->image_url;
+                $customPrice = (float) $variant->price;
+                $item['sku'] = $variant->sku;
+            }
+
+            $key = $product->id.':'.($product->product_type === 'clothing' ? (int) $variantId : 0);
+            if (isset($seenLines[$key])) {
+                throw ValidationException::withMessages(["items.{$index}.product_id" => ['Duplicate product option.']]);
+            }
+            $seenLines[$key] = true;
 
             $lineTotal = $tier
                 ? $this->calculateVolumeDiscountLineTotal($tier, (int) $item['quantity'])
@@ -1140,7 +1171,15 @@ class OrderController extends Controller
                 'is_free_gift' => false,
             ];
 
-            $order->items()->create($this->orderItemPayload($orderItemData));
+            $line = $order->items()->make($this->orderItemPayload($orderItemData));
+            if ($product->product_type === 'clothing' && $variantId) {
+                $line->variant_id = $variantId;
+                $line->variant_title = $variantTitle;
+                if ($decrementInventory) {
+                    $this->deductClothingStock($product, (int) $variantId, (int) $item['quantity']);
+                }
+            }
+            $line->save();
 
             if ($decrementInventory && $product->manage_stock) {
                 $updated = Product::query()

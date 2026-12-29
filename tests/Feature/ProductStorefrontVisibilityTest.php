@@ -12,6 +12,17 @@ class ProductStorefrontVisibilityTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_clothing_details_are_isolated_from_existing_beauty_products(): void
+    {
+        $category = Category::create(['name' => 'Shop', 'slug' => 'shop']);
+        $beauty = $this->createProduct($category, 'Serum', 'serum');
+        $dress = $this->createProduct($category, 'Dress', 'dress');
+        $dress->update(['product_type' => 'clothing', 'clothing' => ['fabric' => 'Cotton']]);
+        $this->getJson('/api/products')->assertOk()->assertJsonFragment(['product_type' => 'clothing']);
+        $this->getJson('/api/products/dress')->assertJsonPath('data.clothing.fabric', 'Cotton');
+        $this->getJson('/api/products/serum')->assertJsonPath('data.product_type', 'beauty')->assertJsonPath('data.clothing', null);
+    }
+
     public function test_hidden_campaign_product_is_excluded_from_public_catalog_but_detail_page_works(): void
     {
         $category = Category::query()->create([

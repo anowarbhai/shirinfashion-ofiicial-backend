@@ -36,6 +36,9 @@ class ProductController extends Controller
             ->where('is_active', true)
             ->visibleInStorefront();
 
+        if (in_array($request->query('department'), ['beauty', 'clothing', 'general'], true)) {
+            $query->where('product_type', $request->query('department'));
+        }
         $this->applyFilters($query, $request);
 
         $sort = (string) $request->query('sort', 'latest');

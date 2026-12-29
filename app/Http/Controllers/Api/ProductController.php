@@ -72,6 +72,8 @@ class ProductController extends Controller
             $this->productReviews->applyApprovedReviewMetricsToCollection($products->getCollection())
         );
 
+        $products->getCollection()->where('product_type', 'clothing')->load(['activeVariations', 'attributeTerms.attribute']);
+
         return response()->json($products);
     }
 

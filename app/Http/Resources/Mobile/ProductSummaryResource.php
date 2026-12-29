@@ -43,6 +43,9 @@ class ProductSummaryResource extends JsonResource
             'categories' => $categories,
             'thumbnail' => $this->mobileUrl($this->gallery[0] ?? null, $request),
             'gallery' => $this->mobileUrlList($this->gallery, $request),
+            'product_type' => $this->product_type,
+            'requires_options' => $this->product_type === 'clothing' && $this->variations()->exists(),
+            'clothing' => $this->product_type === 'clothing' ? $this->clothing : null,
             'short_description' => $this->short_description,
             'active_volume_discounts' => ProductVolumeDiscountResource::collection(
                 $this->whenLoaded('activeVolumeDiscounts', fn () => $this->activeVolumeDiscounts, collect())

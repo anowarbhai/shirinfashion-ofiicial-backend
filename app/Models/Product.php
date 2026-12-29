@@ -23,6 +23,8 @@ class Product extends Model
         'review_group_key',
         'review_source_product_id',
         'brand',
+        'product_type',
+        'clothing',
         'short_description',
         'description',
         'price',
@@ -51,6 +53,7 @@ class Product extends Model
     protected function casts(): array
     {
         return [
+            'clothing' => 'array',
             'price' => 'decimal:2',
             'compare_price' => 'decimal:2',
             'rating' => 'decimal:1',

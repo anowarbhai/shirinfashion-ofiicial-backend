@@ -53,6 +53,28 @@ class IncompleteOrderTest extends TestCase
         $this->assertDatabaseHas('orders', ['status' => 'processing', 'shipping_total' => 0]);
     }
 
+    public function test_clothing_requires_matching_variant_and_deducts_only_on_completion(): void
+    {
+        $product = $this->createProduct();
+        $product->update(['product_type' => 'clothing']);
+        $variant = $product->variations()->create([
+            'title' => 'Color: Blue / Size: M', 'sku' => 'BLUE-M', 'price' => 850, 'inventory' => 3, 'is_active' => true,
+        ]);
+        $payload = $this->orderPayload($product, quantity: 2);
+        $this->postJson('/api/orders', $payload)->assertUnprocessable();
+        $payload['items'][0]['variant_id'] = $variant->id;
+        $this->postJson('/api/orders/incomplete', $payload)->assertOk();
+        $this->assertSame(3, $variant->fresh()->inventory);
+        $large = $product->variations()->create([
+            'title' => 'Color: Blue / Size: L', 'sku' => 'BLUE-L', 'price' => 850, 'inventory' => 4, 'is_active' => true,
+        ]);
+        $payload['items'][] = ['product_id' => $product->id, 'quantity' => 1, 'variant_id' => $large->id];
+        $this->postJson('/api/orders', $payload)->assertCreated();
+        $this->assertSame(1, $variant->fresh()->inventory);
+        $this->assertSame(3, $large->fresh()->inventory);
+        $this->assertDatabaseHas('order_items', ['variant_id' => $variant->id, 'sku' => 'BLUE-M', 'line_total' => 1700]);
+    }
+
     public function test_quantity_delivery_rule_supports_variations_and_respects_threshold(): void
     {
         $product = $this->createProduct();
